@@ -120,7 +120,9 @@ export function TerminalPanel({
     }
   }, [open, rootPath, sessions.length, spawn, spawning])
 
-  // Re-fit active xterm when the dock becomes visible again.
+  // Re-fit the active xterm whenever the dock opens, switches tabs, or its
+  // height changes (the drag handle updates `height`, which must feed xterm's
+  // viewport so no white gap remains under the terminal).
   useEffect(() => {
     if (!open) return
     const raf = requestAnimationFrame(() => {
@@ -128,7 +130,7 @@ export function TerminalPanel({
       if (id !== undefined) terminals.current.get(id)?.fit.fit()
     })
     return () => { cancelAnimationFrame(raf) }
-  }, [activeId, open, sessions])
+  }, [activeId, height, open, sessions])
 
   // Poll only the active terminal while the dock is visible.
   useEffect(() => {
