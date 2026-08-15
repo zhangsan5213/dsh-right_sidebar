@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
+import { FitAddon } from '@xterm/addon-fit'
 import { IconCloseOutline16, IconPlusOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Terminal } from '@xterm/xterm'
 import type { TerminalSessionInfo } from '../../contract.ts'
@@ -18,6 +19,7 @@ const TERMINAL_COLS = 80
 
 interface TerminalHandle {
   term: Terminal
+  fit: FitAddon
   offset: number
 }
 
@@ -62,9 +64,12 @@ export function TerminalPanel({
       fontFamily: 'var(--ds-font-family-code, monospace)',
       theme: { background: '#101418' },
     })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
     term.onData(data => { void terminal.write(id, data) })
     term.open(element)
-    terminals.current.set(id, { term, offset: 0 })
+    fit.fit()
+    terminals.current.set(id, { term, fit, offset: 0 })
   }, [terminal])
 
   const spawn = useCallback(async () => {
@@ -88,6 +93,16 @@ export function TerminalPanel({
       void spawn()
     }
   }, [open, rootPath, sessions.length, spawn, spawning])
+
+  // Re-fit active xterm when the dock becomes visible again.
+  useEffect(() => {
+    if (!open) return
+    const raf = requestAnimationFrame(() => {
+      const id = activeId ?? sessions[0]?.id
+      if (id !== undefined) terminals.current.get(id)?.fit.fit()
+    })
+    return () => { cancelAnimationFrame(raf) }
+  }, [activeId, open, sessions])
 
   // Poll only the active terminal while the dock is visible.
   useEffect(() => {

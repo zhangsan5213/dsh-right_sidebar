@@ -48,7 +48,7 @@ Mutations are loopback-only (`/scm` channel) and are limited to `git add`, `git 
 
 Open the terminal icon at the bottom of the collapsed right rail. The first open creates one PTY session in the current workspace; use the `+` button for additional tabs. Input is forwarded to the Host shell, output is polled through the loopback `/terminal` RPC channel, and each tab can be closed independently.
 
-Current first version: the dock is a real bottom grid row, so opening it squeezes the conversation/composer upward instead of covering them. Panel height is fixed at 280px; dynamic panel resizing and xterm fit/resize are deferred until the subprocess seam exposes a terminal resize verb.
+Current version: the dock is a real bottom grid row, so opening it squeezes the conversation/composer upward instead of covering them. xterm fits the panel viewport (long output scrolls inside the visible area); the PTY column/row count is still fixed until the subprocess seam exposes a terminal resize verb.
 
 ## What the bundle patch does
 
