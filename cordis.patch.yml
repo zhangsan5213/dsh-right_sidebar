@@ -1,0 +1,14 @@
+# Right-sidebar bundle patch. Applied after the web-app bundle layer:
+#
+# 1. Disable the in-box three-column ui-layout row. This package's browser
+#    half provides the five-column frame and the same ctx.layout service, so
+#    ui-sidebar and ui-conversation keep their injection contract unchanged.
+# 2. Insert this package as one dual-face row: the host half mounts the
+#    /workspace-files Connection RPC channel, and the browser half registers
+#    the five-column root slot plus the workspace-file tree/preview slots.
+- id: ui-layout
+  disabled: true
+
+- insert:
+    - id: ui-workspace-files
+      name: '@zhangsan5213/dsh-right_sidebar'
