@@ -22,7 +22,7 @@ import css from './AppFrame.module.css'
 export type AppFrameProps =
   & PropsRuntime<'root'>
   & PropsRenderSlots<
-    'sidebar' | 'conversation' | 'workspace.files' | 'workspace.files.preview' | 'details' | 'shell.overlay'
+    'sidebar' | 'conversation' | 'workspace.files' | 'workspace.files.preview' | 'workspace.panel' | 'details' | 'shell.overlay'
   >
   & PropsStore<ReturnType<typeof createLayoutStore>>
 
@@ -112,7 +112,9 @@ export function AppFrame({
     return current !== undefined && s.byId[current]?.blank === false ? current : undefined
   })
   const frameRef = useRef<HTMLDivElement | null>(null)
+  const dockRef = useRef<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState(() => window.innerWidth)
+  const [terminalHeight, setTerminalHeight] = useState(0)
 
   const lastSession = useRef(detailsSession)
   useLayoutEffect(() => {
@@ -140,6 +142,48 @@ export function AppFrame({
     return () => {
       observer.disconnect()
       if (raf !== null) cancelAnimationFrame(raf)
+    }
+  }, [])
+
+  // The bottom dock owns its open/close and height. The slot wrapper is
+  // `display: contents`, so walk through those wrappers and measure the real
+  // occupant box; after the row is sized the dock's own box is no longer a
+  // trustworthy signal. Watch occupant style mutations for open/close changes.
+  useEffect(() => {
+    const dock = dockRef.current
+    /* v8 ignore next -- the ref is always attached by effect time. */
+    if (dock === null) return
+    let occupant: Element | null = null
+    const resolveOccupant = (): Element | null => {
+      let node: Element | null = dock.firstElementChild
+      while (node instanceof HTMLElement && node.firstElementChild !== null && getComputedStyle(node).display === 'contents') {
+        node = node.firstElementChild
+      }
+      return node
+    }
+    const measure = () => {
+      occupant = resolveOccupant()
+      const height = occupant instanceof HTMLElement ? occupant.getBoundingClientRect().height : 0
+      setTerminalHeight(height)
+    }
+    const resize = new ResizeObserver(() => {
+      const next = resolveOccupant()
+      if (next !== null && next !== occupant) resize.observe(next)
+      measure()
+    })
+    occupant = resolveOccupant()
+    if (occupant !== null) resize.observe(occupant)
+    const mutations = new MutationObserver(measure)
+    mutations.observe(dock, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style', 'data-terminal-open'],
+    })
+    measure()
+    return () => {
+      resize.disconnect()
+      mutations.disconnect()
     }
   }, [])
 
@@ -238,69 +282,80 @@ export function AppFrame({
       ref={frameRef}
       className={css.frame}
       style={{
-        gridTemplateColumns: [
-          `${cols.sidebar}px`,
-          'minmax(0, 1fr)',
-          `${cols.filePreview}px`,
-          `${cols.files}px`,
-          `${cols.details}px`,
-        ].join(' '),
+        gridTemplateRows: `minmax(0, 1fr) ${terminalHeight}px`,
       }}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
       data-files-collapsed={filesCollapsed || undefined}
       data-file-preview-collapsed={cols.filePreview === 0 || undefined}
       data-details-collapsed={cols.details === 0 || undefined}
+      data-terminal-open={terminalHeight > 0 || undefined}
       data-dragging={dragging || undefined}
     >
-      <div className={css.sidebarCol}>
-        {/* Render-site slot call with live concession output: a closed
-            sidebar keeps the mounted slot at the compact-rail width, and the
-            component sees its rendered state as owner params decided here. */}
-        {renderSlot('sidebar', {
-          collapsed: sidebarCollapsed,
-          width: cols.sidebar,
-        })}
+      <div
+        className={css.mainRow}
+        style={{
+          gridTemplateColumns: [
+            `${cols.sidebar}px`,
+            'minmax(0, 1fr)',
+            `${cols.filePreview}px`,
+            `${cols.files}px`,
+            `${cols.details}px`,
+          ].join(' '),
+        }}
+      >
+        <div className={css.sidebarCol}>
+          {/* Render-site slot call with live concession output: a closed
+              sidebar keeps the mounted slot at the compact-rail width, and the
+              component sees its rendered state as owner params decided here. */}
+          {renderSlot('sidebar', {
+            collapsed: sidebarCollapsed,
+            width: cols.sidebar,
+          })}
+        </div>
+        <>
+          {/* All four right-of-center occupants stay at fixed tree positions
+              from first paint — no loading gate. The conversation is
+              session-maybe; strict session entries render empty while no
+              session is current, and the root-scoped file slots stay mounted
+              even at zero width. */}
+          <CenterColumn>{renderSlot('conversation', {})}</CenterColumn>
+          <FilePreviewColumn>{renderSlot('workspace.files.preview', {})}</FilePreviewColumn>
+          <FilesColumn>{renderSlot('workspace.files', {
+            collapsed: filesCollapsed,
+            width: cols.files,
+          })}</FilesColumn>
+          <DetailsColumn>{renderSlot('details', {})}</DetailsColumn>
+        </>
+        {/* Collapsed rails are fixed-width: no resize handle while closed. */}
+        {!sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd} />}
+        {cols.filePreview > 0 && (
+          <DragHandle
+            side="filePreview"
+            left={viewport - cols.filePreview - cols.files - cols.details}
+            onStart={onFilePreviewStart}
+            onDrag={onFilePreviewDrag}
+            onEnd={onDragEnd}
+          />
+        )}
+        {!filesCollapsed && (
+          <DragHandle
+            side="files"
+            left={viewport - cols.files - cols.details}
+            onStart={onFilesStart}
+            onDrag={onFilesDrag}
+            onEnd={onDragEnd}
+          />
+        )}
+        {cols.details > 0 && (
+          <DragHandle side="details" left={viewport - cols.details} onStart={onDetailsStart} onDrag={onDetailsDrag} onEnd={onDragEnd} />
+        )}
       </div>
-      <>
-        {/* All four right-of-center occupants stay at fixed tree positions
-            from first paint — no loading gate. The conversation is
-            session-maybe; strict session entries render empty while no
-            session is current, and the root-scoped file slots stay mounted
-            even at zero width. */}
-        <CenterColumn>{renderSlot('conversation', {})}</CenterColumn>
-        <FilePreviewColumn>{renderSlot('workspace.files.preview', {})}</FilePreviewColumn>
-        <FilesColumn>{renderSlot('workspace.files', {
-          collapsed: filesCollapsed,
-          width: cols.files,
-        })}</FilesColumn>
-        <DetailsColumn>{renderSlot('details', {})}</DetailsColumn>
-      </>
+      <div ref={dockRef} className={css.panelDock} data-shell-panel>
+        {renderSlot('workspace.panel', {})}
+      </div>
       <div className={css.overlayLayer} data-shell-overlay>
         {renderSlot('shell.overlay', {})}
       </div>
-      {/* Collapsed rails are fixed-width: no resize handle while closed. */}
-      {!sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd} />}
-      {cols.filePreview > 0 && (
-        <DragHandle
-          side="filePreview"
-          left={viewport - cols.filePreview - cols.files - cols.details}
-          onStart={onFilePreviewStart}
-          onDrag={onFilePreviewDrag}
-          onEnd={onDragEnd}
-        />
-      )}
-      {!filesCollapsed && (
-        <DragHandle
-          side="files"
-          left={viewport - cols.files - cols.details}
-          onStart={onFilesStart}
-          onDrag={onFilesDrag}
-          onEnd={onDragEnd}
-        />
-      )}
-      {cols.details > 0 && (
-        <DragHandle side="details" left={viewport - cols.details} onStart={onDetailsStart} onDrag={onDetailsDrag} onEnd={onDragEnd} />
-      )}
     </div>
   )
 }

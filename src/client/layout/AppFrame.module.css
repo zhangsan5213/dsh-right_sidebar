@@ -1,23 +1,38 @@
 .frame {
   position: relative; /* anchors the drag handles, which straddle column borders */
   display: grid;
-  grid-template-rows: 100%;
+  grid-template-rows: minmax(0, 1fr) 0px;
   height: 100%;
   overflow: hidden;
   background: var(--dsw-alias-bg-base);
   /* Collapse/expand animates the tracks on the deepsuite sider curve
      (--ds-ease-in-out / --ds-transition-duration-slow, ui-theme base.css). */
+  transition: grid-template-rows var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+}
+
+/* Main row owns the five column tracks and anchors their drag handles. */
+.mainRow {
+  position: relative;
+  display: grid;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  grid-template-rows: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   transition: grid-template-columns var(--ds-transition-duration-slow) var(--ds-ease-in-out);
 }
 
 /* Dragging writes widths at pointer cadence; easing them would detach the
    column from the handle. */
-.frame[data-dragging] {
+.frame[data-dragging],
+.frame[data-dragging] .mainRow {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .frame {
+  .frame,
+  .mainRow {
     transition: none;
   }
 }
@@ -147,5 +162,23 @@
 }
 
 .overlayLayer > * {
+  pointer-events: auto;
+}
+
+/* Bottom dock seat. The occupant owns open/close and height; the frame only
+   reserves the layer so terminal chrome never fights column scrollbars. */
+.panelDock {
+  position: relative;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.panelDock > * {
+  width: 100%;
   pointer-events: auto;
 }

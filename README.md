@@ -5,6 +5,8 @@ A dual-face [dsh](https://github.com/deepseek-ai/deepseek-harness) web plugin th
 - Host half mounts a dedicated Connection RPC channel (`/workspace-files`) using `ctx.connection.rpc.handle`
 - Browser half provides the five-column `root` frame (`sidebar | center | file preview | files | details`), `ctx.layout`, the theme presenter, and the file-tree/preview slots
 - File tree shows porcelain Git status badges, a changes-only filter, refresh, and per-file Content / Diff tabs
+- Source Control view: staged/unstaged groups, stage / unstage / stage-all / unstage-all, and commit
+- Bottom terminal dock: multiple PTY tabs, prompt output, input, and session close/kill
 - No `/api` method-table change
 
 ## Requirements
@@ -35,6 +37,18 @@ dsh web
 ```
 
 Pin a commit (`#<sha>`) for reproducible installs.
+
+## Source Control
+
+Open the right rail's Source Control icon (the branch glyph below Files). The panel groups the Git porcelain snapshot into Staged Changes and Changes. Stage individual files or all files, unstage them, and commit staged changes with the message box. Clicking a file opens it in the existing Diff preview.
+
+Mutations are loopback-only (`/scm` channel) and are limited to `git add`, `git reset`, and `git commit`. Discard, push, and pull are intentionally not exposed.
+
+## Terminal
+
+Open the terminal icon at the bottom of the collapsed right rail. The first open creates one PTY session in the current workspace; use the `+` button for additional tabs. Input is forwarded to the Host shell, output is polled through the loopback `/terminal` RPC channel, and each tab can be closed independently.
+
+Current version: the dock is a real bottom grid row, so opening it squeezes the conversation/composer upward instead of covering them. Drag the top edge to resize the panel (double-click resets to 280px), and xterm fits the visible viewport so long output stays scrollable. The PTY column/row count is still fixed until the subprocess seam exposes a terminal resize verb.
 
 ## What the bundle patch does
 

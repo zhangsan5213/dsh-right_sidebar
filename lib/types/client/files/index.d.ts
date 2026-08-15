@@ -1,7 +1,7 @@
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
 import { type WorkspaceFilesKey } from './locales.ts';
-export type { WorkspaceFilePanelInjected, WorkspaceFilePanelProps, WorkspaceFilePreviewInjected, WorkspaceFilePreviewProps, } from './slots.ts';
-export type { WorkspaceFileDetailMode, createWorkspaceFilesViewStore, } from './stores.ts';
+export type { WorkspaceFilePanelInjected, WorkspaceFilePanelProps, WorkspaceFilePreviewInjected, WorkspaceFilePreviewProps, WorkspaceTerminal, WorkspaceTerminalPanelInjected, WorkspaceTerminalPanelProps, } from './slots.ts';
+export type { WorkspaceActivityView, WorkspaceFileDetailMode, createWorkspaceFilesViewStore, } from './stores.ts';
 export type { WorkspaceFilesKey } from './locales.ts';
 declare module '@deepseek-ai/dsh-client-ui-slots' {
     interface LocaleNamespaceMap {

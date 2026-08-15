@@ -30,6 +30,7 @@ const PLATFORM_MODULES = [
  */
 const CSS_VIRTUAL_PREFIX = '\0dsh-css:'
 const CSS_VIRTUAL_SUFFIX = '.mjs'
+const CSS_GLOBAL_VIRTUAL_PREFIX = '\0dsh-global-css:'
 
 /**
  * Wire/type layers a client bundle may inline: browser-safe contracts
@@ -233,11 +234,36 @@ function clientConfig(id: string, entry: string): UserConfig {
     }, {
       name: 'dsh-css-modules-inline',
       resolveId(source: string, importer: string | undefined) {
-        if (!source.endsWith('.module.css')) return null
-        const abs = importer !== undefined ? sourceAssetPath(source, importer) : source
-        return CSS_VIRTUAL_PREFIX + abs + CSS_VIRTUAL_SUFFIX
+        if (source.endsWith('.module.css')) {
+          const abs = importer !== undefined ? sourceAssetPath(source, importer) : source
+          return CSS_VIRTUAL_PREFIX + abs + CSS_VIRTUAL_SUFFIX
+        }
+        if (source.endsWith('.global.css')) {
+          const abs = importer !== undefined ? sourceAssetPath(source, importer) : source
+          return CSS_GLOBAL_VIRTUAL_PREFIX + abs + '.mjs'
+        }
+        return null
       },
       async load(virtualId: string) {
+        if (virtualId.startsWith(CSS_GLOBAL_VIRTUAL_PREFIX)) {
+          const fileId = virtualId.slice(CSS_GLOBAL_VIRTUAL_PREFIX.length, -'.mjs'.length)
+          this.addWatchFile(fileId)
+          const source = await readFile(fileId)
+          const { code } = transform({ filename: fileId, code: source, minify: true })
+          const tagId = `${id}/${basename(fileId)}`
+          return [
+            `const css = ${JSON.stringify(code.toString())};`,
+            `const tagId = ${JSON.stringify(tagId)};`,
+            'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
+            '  const tag = document.createElement(\'style\');',
+            `  tag.dataset.plugin = ${JSON.stringify(id)};`,
+            '  tag.dataset.pluginCss = tagId;',
+            '  tag.textContent = css;',
+            '  document.head.appendChild(tag);',
+            '}',
+            'export default {};',
+          ].join('\n')
+        }
         if (!virtualId.startsWith(CSS_VIRTUAL_PREFIX)) return null
         const fileId = virtualId.slice(CSS_VIRTUAL_PREFIX.length, -CSS_VIRTUAL_SUFFIX.length)
         // The virtual id otherwise hides the physical stylesheet from Rolldown's watch graph.

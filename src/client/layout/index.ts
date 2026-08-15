@@ -86,6 +86,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      */
     'workspace.files.preview': { kind: 'single'; scope: 'root'; owner: WorkspaceFilePreviewOwnerProps }
     /**
+     * Frame-wide bottom dock. OCCUPIED by the workspace-files plugin's
+     * terminal panel; the occupant owns its open/close state and height, so
+     * the layout store carries no terminal geometry yet.
+     */
+    'workspace.panel': { kind: 'single'; scope: 'root'; owner: WorkspacePanelOwnerProps }
+    /**
      * Frame-wide floating layer, above every column and outside their scroll
      * containers. Deliberately generic and unowned by any feature: a badge, a
      * toast stack or a status pill all belong here, and entries order among
@@ -130,6 +136,9 @@ export interface WorkspaceFilesOwnerProps {
 /** File-preview owner share: the frame supplies nothing beyond the standard root kit. */
 export interface WorkspaceFilePreviewOwnerProps {}
 
+/** Bottom-panel owner share: the frame supplies nothing beyond the standard root kit. */
+export interface WorkspacePanelOwnerProps {}
+
 /** Required services (cordis fiber inject — the loader passes all module exports as an object plugin). */
 export const inject = ['slots', 'theme']
 
@@ -151,6 +160,7 @@ export function apply(ctx: ClientContext): void {
         'details': { kind: 'single', scope: 'session' },
         'workspace.files': { kind: 'single', scope: 'root' },
         'workspace.files.preview': { kind: 'single', scope: 'root' },
+        'workspace.panel': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
       },
       // Exclusive store: the factory itself — the framework instantiates per

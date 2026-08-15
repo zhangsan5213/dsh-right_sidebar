@@ -8,15 +8,27 @@
  * `ctx.connection.rpc.call('/workspace-files', ...)`.
  */
 import { execFile } from 'node:child_process'
-import { open as openFile } from 'node:fs/promises'
+import { open as openFile, stat as statFile } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 // Type-only: brings the host `ctx.connection` merge into this program.
 import type { ConnectionRpcHandler } from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-client-connection'
+import type {
+  SubprocessOutcome, SubprocessTerminalHandle, SubprocessTerminalSignal,
+} from '@deepseek-ai/dsh-subprocess'
+import type {} from '@deepseek-ai/dsh-subprocess'
 import type { RpcResult } from '@deepseek-ai/dsh-host-apiproxy/api'
 import {
+  SCM_CHANNEL,
+  TERMINAL_CHANNEL,
   WORKSPACE_FILES_CHANNEL,
+  type ScmEndpoint,
+  type ScmMutationResult,
+  type TerminalEndpoint,
+  type TerminalReadResult,
+  type TerminalSessionInfo,
+  type TerminalSignal,
   type WorkspaceFileContent,
   type WorkspaceFileDiff,
   type WorkspaceFileEntry,
@@ -28,7 +40,7 @@ import {
 export const name = 'workspace-files'
 
 /** The Connection host half owns the route and transport bridge. */
-export const inject = ['connection']
+export const inject = ['connection', 'subprocess']
 
 /** Maximum files reported by one snapshot. */
 const WORKSPACE_FILES_MAX = 4000
@@ -192,6 +204,14 @@ function requireString(record: Record<string, unknown>, key: string): string {
   return value
 }
 
+function requireStringArray(record: Record<string, unknown>, key: string): string[] {
+  const value = record[key]
+  if (!Array.isArray(value) || value.length === 0 || value.some(item => typeof item !== 'string' || item.length === 0)) {
+    throw new Error(`"${key}" must be a non-empty array of non-empty strings`)
+  }
+  return value as string[]
+}
+
 /** Dispatch one validated endpoint and fold every failure into the RPC error branch. */
 async function dispatch(
   endpoint: WorkspaceFilesEndpoint,
@@ -236,17 +256,313 @@ async function dispatch(
   }
 }
 
+
+/** Maximum retained terminal output in UTF-16 code units (~512KB). */
+const TERMINAL_BUFFER_MAX = 512 * 1024
+/** One terminal write payload cap, to keep a stray paste from dominating memory. */
+const TERMINAL_WRITE_MAX = 64 * 1024
+
+interface TerminalRecord {
+  readonly id: string
+  readonly cwd: string
+  readonly handle: SubprocessTerminalHandle
+  buffer: string
+  baseOffset: number
+  nextOffset: number
+  exited: boolean
+  exitCode?: number | null
+}
+
+/** User-owned PTY sessions served over the /terminal RPC channel. */
+class TerminalManager {
+  private nextId = 0
+  private readonly sessions = new Map<string, TerminalRecord>()
+
+  constructor(private readonly ctx: Context) {}
+
+  list(): TerminalSessionInfo[] {
+    return [...this.sessions.values()].map(record => this.info(record))
+  }
+
+  async spawn(cwd: string, rows: number, cols: number): Promise<TerminalSessionInfo> {
+    const resolvedCwd = resolve(cwd)
+    const directory = await statFile(resolvedCwd)
+    if (!directory.isDirectory()) throw new Error(`terminal cwd is not a directory: ${cwd}`)
+    const shell = process.platform === 'win32'
+      ? process.env.ComSpec ?? 'cmd.exe'
+      : process.env.SHELL ?? '/bin/bash'
+    const handle = await this.ctx.subprocess.spawnTerminal({
+      argv: [shell],
+      cwd: resolvedCwd,
+      env: {
+        TERM: 'xterm-256color',
+        COLORTERM: 'truecolor',
+        PAGER: 'cat',
+        GIT_PAGER: 'cat',
+      },
+      rows,
+      cols,
+      graceMs: 5000,
+    })
+    const id = `term-${++this.nextId}`
+    const record: TerminalRecord = {
+      id,
+      cwd: resolvedCwd,
+      handle,
+      buffer: '',
+      baseOffset: 0,
+      nextOffset: 0,
+      exited: false,
+    }
+    this.sessions.set(id, record)
+    handle.output.on('data', (chunk: string | Buffer) => {
+      const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+      record.buffer += text
+      record.nextOffset += text.length
+      if (record.buffer.length > TERMINAL_BUFFER_MAX) {
+        const drop = record.buffer.length - TERMINAL_BUFFER_MAX
+        record.buffer = record.buffer.slice(drop)
+        record.baseOffset += drop
+      }
+    })
+    void handle.done.then(
+      (outcome: SubprocessOutcome) => {
+        record.exited = true
+        record.exitCode = outcome.exitCode
+      },
+      () => {
+        record.exited = true
+        record.exitCode = null
+      },
+    )
+    return this.info(record)
+  }
+
+  async read(id: string, offset: number): Promise<TerminalReadResult> {
+    const record = this.require(id)
+    if (!Number.isFinite(offset) || offset < 0) throw new Error('terminal read offset must be a non-negative number')
+    const truncated = offset < record.baseOffset
+    const text = truncated ? record.buffer : record.buffer.slice(offset - record.baseOffset)
+    return {
+      text,
+      nextOffset: record.baseOffset + record.buffer.length,
+      baseOffset: record.baseOffset,
+      truncated,
+      exited: record.exited,
+      ...(record.exitCode === undefined ? {} : { exitCode: record.exitCode }),
+    }
+  }
+
+  async write(id: string, data: string): Promise<void> {
+    const record = this.require(id)
+    if (data.length > TERMINAL_WRITE_MAX) throw new Error(`terminal write exceeds ${TERMINAL_WRITE_MAX} characters`)
+    await record.handle.write(data)
+  }
+
+  async signal(id: string, signal: TerminalSignal): Promise<void> {
+    const record = this.require(id)
+    await record.handle.signalForeground(signal as SubprocessTerminalSignal)
+  }
+
+  async close(id: string): Promise<void> {
+    const record = this.sessions.get(id)
+    if (record === undefined) return
+    this.sessions.delete(id)
+    await record.handle.terminate()
+  }
+
+  async disposeAll(): Promise<void> {
+    await Promise.all([...this.sessions.keys()].map(id => this.close(id)))
+  }
+
+  private info(record: TerminalRecord): TerminalSessionInfo {
+    return {
+      id: record.id,
+      cwd: record.cwd,
+      pid: record.handle.pid,
+      exited: record.exited,
+    }
+  }
+
+  private require(id: string): TerminalRecord {
+    const record = this.sessions.get(id)
+    if (record === undefined) throw new Error(`unknown terminal session: ${id}`)
+    return record
+  }
+}
+
+function requireNumber(record: Record<string, unknown>, key: string, min: number, max: number): number {
+  const value = record[key]
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`"${key}" must be a finite number`)
+  return Math.min(max, Math.max(min, Math.round(value)))
+}
+
+const TERMINAL_SIGNALS = new Set<TerminalSignal>(['SIGINT', 'SIGTERM', 'SIGKILL', 'SIGTSTP', 'SIGHUP'])
+
+/** Dispatch one validated terminal endpoint. */
+async function dispatchTerminal(
+  terminals: TerminalManager,
+  endpoint: TerminalEndpoint,
+  payload: unknown,
+  signal: AbortSignal,
+): Promise<RpcResult<unknown>> {
+  try {
+    if (signal.aborted) {
+      return { ok: false, error: { code: 'cancelled', message: 'terminal request was aborted', details: {} } }
+    }
+    const body = asPayload(payload)
+    const action = endpoint as string
+    if (action === 'list') {
+      return { ok: true, value: terminals.list() }
+    }
+    if (action === 'spawn') {
+      const cwd = requireString(body, 'cwd')
+      const rows = requireNumber(body, 'rows', 5, 200)
+      const cols = requireNumber(body, 'cols', 20, 500)
+      return { ok: true, value: await terminals.spawn(cwd, rows, cols) }
+    }
+    if (action === 'read') {
+      const id = requireString(body, 'id')
+      const offset = body.offset
+      if (typeof offset !== 'number') throw new Error('"offset" must be a number')
+      return { ok: true, value: await terminals.read(id, offset) }
+    }
+    if (action === 'write') {
+      const id = requireString(body, 'id')
+      const data = typeof body.data === 'string' ? body.data : ''
+      return { ok: true, value: await terminals.write(id, data) }
+    }
+    if (action === 'signal') {
+      const id = requireString(body, 'id')
+      const terminalSignal = body.signal
+      if (typeof terminalSignal !== 'string' || !TERMINAL_SIGNALS.has(terminalSignal as TerminalSignal)) {
+        throw new Error('"signal" must be one of SIGINT, SIGTERM, SIGKILL, SIGTSTP, SIGHUP')
+      }
+      return { ok: true, value: await terminals.signal(id, terminalSignal as TerminalSignal) }
+    }
+    if (action === 'close') {
+      const id = requireString(body, 'id')
+      return { ok: true, value: await terminals.close(id) }
+    }
+    throw new Error(`unknown terminal endpoint ${JSON.stringify(action)}`)
+  } catch (error: unknown) {
+    if (signal.aborted) {
+      return { ok: false, error: { code: 'cancelled', message: 'terminal request was aborted', details: {} } }
+    }
+    return {
+      ok: false,
+      error: {
+        code: 'internal',
+        message: error instanceof Error ? error.message : String(error),
+        details: {},
+      },
+    }
+  }
+}
+/** Validate one repository-relative path per file before a mutating Git command. */
+function assertWorkspaceFiles(root: string, relativePaths: readonly string[]): void {
+  for (const relativePath of relativePaths) workspaceFilePath(root, relativePath)
+}
+
+/** Stage exactly the requested repository-relative paths. */
+async function stageFiles(root: string, relativePaths: readonly string[], signal?: AbortSignal): Promise<ScmMutationResult> {
+  assertWorkspaceFiles(root, relativePaths)
+  await runGit(root, ['add', '--', ...relativePaths], signal)
+  return { summary: '' }
+}
+
+/** Mixed-reset exactly the requested repository-relative paths. */
+async function unstageFiles(root: string, relativePaths: readonly string[], signal?: AbortSignal): Promise<ScmMutationResult> {
+  assertWorkspaceFiles(root, relativePaths)
+  await runGit(root, ['reset', '--', ...relativePaths], signal)
+  return { summary: '' }
+}
+
+/** Commit the staged index with a bounded user-authored message. */
+async function commitStaged(root: string, message: string, signal?: AbortSignal): Promise<ScmMutationResult> {
+  const trimmed = message.trim()
+  if (trimmed.length === 0) throw new Error('commit message must not be empty')
+  if (trimmed.length > 4096) throw new Error('commit message is too long (4096 bytes max)')
+  const summary = await runGit(root, ['commit', '-m', trimmed], signal)
+  return { summary: summary.trim() }
+}
+
+/** Dispatch one validated source-control endpoint. */
+async function dispatchScm(
+  endpoint: ScmEndpoint,
+  payload: unknown,
+  signal: AbortSignal,
+): Promise<RpcResult<unknown>> {
+  try {
+    if (signal.aborted) {
+      return { ok: false, error: { code: 'cancelled', message: 'source control request was aborted', details: {} } }
+    }
+    const body = asPayload(payload)
+    const action = endpoint as string
+    if (action === 'status') {
+      const path = requireString(body, 'path')
+      return { ok: true, value: await readWorkspaceFileTree(path, signal) }
+    }
+    if (action === 'stage' || action === 'unstage') {
+      const path = requireString(body, 'path')
+      const files = requireStringArray(body, 'files')
+      const value = action === 'stage'
+        ? await stageFiles(path, files, signal)
+        : await unstageFiles(path, files, signal)
+      return { ok: true, value }
+    }
+    if (action === 'stageAll' || action === 'unstageAll') {
+      const path = requireString(body, 'path')
+      const value = action === 'stageAll'
+        ? await runGit(path, ['add', '--all'], signal).then(summary => ({ summary: summary.trim() }))
+        : await runGit(path, ['reset'], signal).then(summary => ({ summary: summary.trim() }))
+      return { ok: true, value }
+    }
+    if (action === 'commit') {
+      const path = requireString(body, 'path')
+      const message = requireString(body, 'message')
+      return { ok: true, value: await commitStaged(path, message, signal) }
+    }
+    throw new Error(`unknown source-control endpoint ${JSON.stringify(action)}`)
+  } catch (error: unknown) {
+    if (signal.aborted) {
+      return { ok: false, error: { code: 'cancelled', message: 'source control request was aborted', details: {} } }
+    }
+    return {
+      ok: false,
+      error: {
+        code: 'internal',
+        message: error instanceof Error ? error.message : String(error),
+        details: {},
+      },
+    }
+  }
+}
+
 /**
- * Mount the host half. The channel uses the `loopback` authority: reading
+ * Mount the host half. Both channels use the `loopback` authority: reading
  * workspace files and Git metadata stays on the local machine, matching the
- * existing privileged `/api` methods.
+ * existing privileged `/api` methods. Source-control mutations remain
+ * loopback-only for the same reason.
  * @param ctx - plugin context carrying the Connection host service.
  */
 export function apply(ctx: Context): void {
-  const handler: ConnectionRpcHandler = (endpoint, payload, signal) =>
+  const terminals = new TerminalManager(ctx)
+  const filesHandler: ConnectionRpcHandler = (endpoint, payload, signal) =>
     dispatch(endpoint as WorkspaceFilesEndpoint, payload, signal)
+  const scmHandler: ConnectionRpcHandler = (endpoint, payload, signal) =>
+    dispatchScm(endpoint as ScmEndpoint, payload, signal)
+  const terminalHandler: ConnectionRpcHandler = (endpoint, payload, signal) =>
+    dispatchTerminal(terminals, endpoint as TerminalEndpoint, payload, signal)
   ctx.effect(() => {
-    const remove = ctx.connection.rpc.handle(WORKSPACE_FILES_CHANNEL, handler, { authority: 'loopback' })
-    return () => { void remove() }
-  }, 'workspace-files: RPC channel')
+    const removeFiles = ctx.connection.rpc.handle(WORKSPACE_FILES_CHANNEL, filesHandler, { authority: 'loopback' })
+    const removeScm = ctx.connection.rpc.handle(SCM_CHANNEL, scmHandler, { authority: 'loopback' })
+    const removeTerminal = ctx.connection.rpc.handle(TERMINAL_CHANNEL, terminalHandler, { authority: 'loopback' })
+    return () => {
+      void removeFiles()
+      void removeScm()
+      void removeTerminal()
+      void terminals.disposeAll()
+    }
+  }, 'workspace-files: RPC channels')
 }

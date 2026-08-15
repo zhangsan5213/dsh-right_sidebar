@@ -1,0 +1,182 @@
+/* Bottom terminal dock owned by the workspace-files plugin. The layout frame
+   reserves the bottom layer; this panel owns height, tabs, and xterm chrome. */
+
+.panel {
+  position: relative;
+  flex-direction: column;
+  min-height: 140px;
+  background: var(--dsw-alias-bg-base);
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  box-shadow: 0 -12px 28px rgba(0, 0, 0, 0.18);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+}
+
+.resizeHandle {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  z-index: 3;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.resizeHandle:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-specific-sidebar-fill);
+}
+
+.tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  height: 100%;
+}
+
+.tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 8px;
+  border-bottom: 2px solid transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.tab:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.tabActive,
+.tabActive:hover {
+  border-bottom-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  color: var(--dsw-alias-label-primary);
+}
+
+.tabMain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tabClose {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.tabClose:hover {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+.tabTitle {
+  white-space: nowrap;
+}
+
+.tabStatus {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-success-primary, #3aab6f);
+}
+
+.tabStatusExited {
+  background: var(--dsw-alias-label-tertiary);
+}
+
+.headerActions {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+
+.iconButton {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.error {
+  flex: none;
+  margin: 6px 8px 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(216, 62, 62, 0.12);
+  color: var(--dsw-alias-state-error-primary, #d83e3e);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.bodies {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 6px 8px 8px;
+  box-sizing: border-box;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}

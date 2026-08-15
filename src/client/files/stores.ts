@@ -10,6 +10,9 @@ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-run
 /** Preview tab. */
 export type WorkspaceFileDetailMode = 'content' | 'diff'
 
+/** Right-panel activity view. */
+export type WorkspaceActivityView = 'files' | 'source-control'
+
 /** Selection shared by the tree and preview registrations. */
 type WorkspaceFilesViewState = {
   /** Repository-relative selected path; null closes the preview surface. */
@@ -18,12 +21,18 @@ type WorkspaceFilesViewState = {
   selectedRootPath: string | null
   /** Last tab chosen for the selected file. */
   detailMode: WorkspaceFileDetailMode
+  /** Active right-panel activity (tree or source control). */
+  activeView: WorkspaceActivityView
+  /** Whether the bottom terminal dock is visible. */
+  terminalPanelOpen: boolean
 }
 
 /** Annotation twin of the actions literal below. */
 type WorkspaceFilesViewActions = {
   select: (draft: WorkspaceFilesViewState, path: string, rootPath: string, mode: WorkspaceFileDetailMode) => void
   setDetailMode: (draft: WorkspaceFilesViewState, mode: WorkspaceFileDetailMode) => void
+  setActiveView: (draft: WorkspaceFilesViewState, view: WorkspaceActivityView) => void
+  setTerminalOpen: (draft: WorkspaceFilesViewState, open: boolean) => void
   clear: (draft: WorkspaceFilesViewState) => void
 }
 
@@ -37,6 +46,8 @@ export function createWorkspaceFilesViewStore(): EngineStoreHandle<WorkspaceFile
       selectedPath: null,
       selectedRootPath: null,
       detailMode: 'content',
+      activeView: 'files',
+      terminalPanelOpen: false,
     }),
     actions: {
       select: (d, path, rootPath, mode) => {
@@ -45,6 +56,8 @@ export function createWorkspaceFilesViewStore(): EngineStoreHandle<WorkspaceFile
         d.detailMode = mode
       },
       setDetailMode: (d, mode) => { d.detailMode = mode },
+      setActiveView: (d, view) => { d.activeView = view },
+      setTerminalOpen: (d, open) => { d.terminalPanelOpen = open },
       clear: (d) => {
         d.selectedPath = null
         d.selectedRootPath = null
