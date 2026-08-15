@@ -19,6 +19,19 @@ export declare const zh: {
     readonly 'files.deleted': "文件已被删除（仅显示 Diff）";
     readonly 'files.truncated': "文件过多，仅显示前 {n} 个";
     readonly 'files.changed': "{n} 个变更";
+    readonly 'activity.sourceControl': "源代码管理";
+    readonly 'scm.title': "源代码管理";
+    readonly 'scm.commit': "提交";
+    readonly 'scm.commitPlaceholder': "提交信息（仅提交已暂存变更）";
+    readonly 'scm.stage': "暂存";
+    readonly 'scm.unstage': "取消暂存";
+    readonly 'scm.stageAll': "全部暂存";
+    readonly 'scm.unstageAll': "全部取消暂存";
+    readonly 'scm.stagedChanges': "已暂存的更改";
+    readonly 'scm.changes': "更改";
+    readonly 'scm.noChanges': "暂无变更";
+    readonly 'scm.loading': "正在加载源代码管理…";
+    readonly 'scm.commitSuccess': "提交成功";
 };
 /** The workspace-files namespace key union. */
 export type WorkspaceFilesKey = keyof typeof zh;
@@ -40,5 +53,18 @@ export declare const en: {
     'files.deleted': string;
     'files.truncated': string;
     'files.changed': string;
+    'activity.sourceControl': string;
+    'scm.title': string;
+    'scm.commit': string;
+    'scm.commitPlaceholder': string;
+    'scm.stage': string;
+    'scm.unstage': string;
+    'scm.stageAll': string;
+    'scm.unstageAll': string;
+    'scm.stagedChanges': string;
+    'scm.changes': string;
+    'scm.noChanges': string;
+    'scm.loading': string;
+    'scm.commitSuccess': string;
 };
 //# sourceMappingURL=locales.d.ts.map

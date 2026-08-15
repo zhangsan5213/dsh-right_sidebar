@@ -16,7 +16,10 @@ import type { ConnectionRpcHandler } from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { RpcResult } from '@deepseek-ai/dsh-host-apiproxy/api'
 import {
+  SCM_CHANNEL,
   WORKSPACE_FILES_CHANNEL,
+  type ScmEndpoint,
+  type ScmMutationResult,
   type WorkspaceFileContent,
   type WorkspaceFileDiff,
   type WorkspaceFileEntry,
@@ -192,6 +195,14 @@ function requireString(record: Record<string, unknown>, key: string): string {
   return value
 }
 
+function requireStringArray(record: Record<string, unknown>, key: string): string[] {
+  const value = record[key]
+  if (!Array.isArray(value) || value.length === 0 || value.some(item => typeof item !== 'string' || item.length === 0)) {
+    throw new Error(`"${key}" must be a non-empty array of non-empty strings`)
+  }
+  return value as string[]
+}
+
 /** Dispatch one validated endpoint and fold every failure into the RPC error branch. */
 async function dispatch(
   endpoint: WorkspaceFilesEndpoint,
@@ -236,17 +247,104 @@ async function dispatch(
   }
 }
 
+/** Validate one repository-relative path per file before a mutating Git command. */
+function assertWorkspaceFiles(root: string, relativePaths: readonly string[]): void {
+  for (const relativePath of relativePaths) workspaceFilePath(root, relativePath)
+}
+
+/** Stage exactly the requested repository-relative paths. */
+async function stageFiles(root: string, relativePaths: readonly string[], signal?: AbortSignal): Promise<ScmMutationResult> {
+  assertWorkspaceFiles(root, relativePaths)
+  await runGit(root, ['add', '--', ...relativePaths], signal)
+  return { summary: '' }
+}
+
+/** Mixed-reset exactly the requested repository-relative paths. */
+async function unstageFiles(root: string, relativePaths: readonly string[], signal?: AbortSignal): Promise<ScmMutationResult> {
+  assertWorkspaceFiles(root, relativePaths)
+  await runGit(root, ['reset', '--', ...relativePaths], signal)
+  return { summary: '' }
+}
+
+/** Commit the staged index with a bounded user-authored message. */
+async function commitStaged(root: string, message: string, signal?: AbortSignal): Promise<ScmMutationResult> {
+  const trimmed = message.trim()
+  if (trimmed.length === 0) throw new Error('commit message must not be empty')
+  if (trimmed.length > 4096) throw new Error('commit message is too long (4096 bytes max)')
+  const summary = await runGit(root, ['commit', '-m', trimmed], signal)
+  return { summary: summary.trim() }
+}
+
+/** Dispatch one validated source-control endpoint. */
+async function dispatchScm(
+  endpoint: ScmEndpoint,
+  payload: unknown,
+  signal: AbortSignal,
+): Promise<RpcResult<unknown>> {
+  try {
+    if (signal.aborted) {
+      return { ok: false, error: { code: 'cancelled', message: 'source control request was aborted', details: {} } }
+    }
+    const body = asPayload(payload)
+    const action = endpoint as string
+    if (action === 'status') {
+      const path = requireString(body, 'path')
+      return { ok: true, value: await readWorkspaceFileTree(path, signal) }
+    }
+    if (action === 'stage' || action === 'unstage') {
+      const path = requireString(body, 'path')
+      const files = requireStringArray(body, 'files')
+      const value = action === 'stage'
+        ? await stageFiles(path, files, signal)
+        : await unstageFiles(path, files, signal)
+      return { ok: true, value }
+    }
+    if (action === 'stageAll' || action === 'unstageAll') {
+      const path = requireString(body, 'path')
+      const value = action === 'stageAll'
+        ? await runGit(path, ['add', '--all'], signal).then(summary => ({ summary: summary.trim() }))
+        : await runGit(path, ['reset'], signal).then(summary => ({ summary: summary.trim() }))
+      return { ok: true, value }
+    }
+    if (action === 'commit') {
+      const path = requireString(body, 'path')
+      const message = requireString(body, 'message')
+      return { ok: true, value: await commitStaged(path, message, signal) }
+    }
+    throw new Error(`unknown source-control endpoint ${JSON.stringify(action)}`)
+  } catch (error: unknown) {
+    if (signal.aborted) {
+      return { ok: false, error: { code: 'cancelled', message: 'source control request was aborted', details: {} } }
+    }
+    return {
+      ok: false,
+      error: {
+        code: 'internal',
+        message: error instanceof Error ? error.message : String(error),
+        details: {},
+      },
+    }
+  }
+}
+
 /**
- * Mount the host half. The channel uses the `loopback` authority: reading
+ * Mount the host half. Both channels use the `loopback` authority: reading
  * workspace files and Git metadata stays on the local machine, matching the
- * existing privileged `/api` methods.
+ * existing privileged `/api` methods. Source-control mutations remain
+ * loopback-only for the same reason.
  * @param ctx - plugin context carrying the Connection host service.
  */
 export function apply(ctx: Context): void {
-  const handler: ConnectionRpcHandler = (endpoint, payload, signal) =>
+  const filesHandler: ConnectionRpcHandler = (endpoint, payload, signal) =>
     dispatch(endpoint as WorkspaceFilesEndpoint, payload, signal)
+  const scmHandler: ConnectionRpcHandler = (endpoint, payload, signal) =>
+    dispatchScm(endpoint as ScmEndpoint, payload, signal)
   ctx.effect(() => {
-    const remove = ctx.connection.rpc.handle(WORKSPACE_FILES_CHANNEL, handler, { authority: 'loopback' })
-    return () => { void remove() }
-  }, 'workspace-files: RPC channel')
+    const removeFiles = ctx.connection.rpc.handle(WORKSPACE_FILES_CHANNEL, filesHandler, { authority: 'loopback' })
+    const removeScm = ctx.connection.rpc.handle(SCM_CHANNEL, scmHandler, { authority: 'loopback' })
+    return () => {
+      void removeFiles()
+      void removeScm()
+    }
+  }, 'workspace-files: RPC channels')
 }

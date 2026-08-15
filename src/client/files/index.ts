@@ -13,10 +13,11 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '../layout/index.ts'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
+  ScmEndpoint, ScmMutationResult, ScmPayloads,
   WorkspaceFileContent, WorkspaceFileDiff, WorkspaceFilesEndpoint,
   WorkspaceFilesPayloads, WorkspaceFileTree,
 } from '../../contract.ts'
-import { WORKSPACE_FILES_CHANNEL } from '../../contract.ts'
+import { SCM_CHANNEL, WORKSPACE_FILES_CHANNEL } from '../../contract.ts'
 import { createWorkspaceFilesViewStore } from './stores.ts'
 import type {
   WorkspaceFilePanelInjected, WorkspaceFilePreviewInjected,
@@ -30,7 +31,7 @@ export type {
   WorkspaceFilePreviewInjected, WorkspaceFilePreviewProps,
 } from './slots.ts'
 export type {
-  WorkspaceFileDetailMode, createWorkspaceFilesViewStore,
+  WorkspaceActivityView, WorkspaceFileDetailMode, createWorkspaceFilesViewStore,
 } from './stores.ts'
 export type { WorkspaceFilesKey } from './locales.ts'
 
@@ -59,6 +60,18 @@ async function callWorkspaceFiles<E extends WorkspaceFilesEndpoint>(
   return result.value
 }
 
+/** Shared result unwrapping for the source-control RPC channel. */
+async function callScm<E extends ScmEndpoint>(
+  connection: ConnectionHandle,
+  endpoint: E,
+  payload: ScmPayloads[E],
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const result = await connection.rpc.call(SCM_CHANNEL, endpoint, payload, signal)
+  if (!result.ok) throw new Error(result.error.message)
+  return result.value
+}
+
 /**
  * Register the file-tree column and the preview column once ui-layout declares
  * their slots.
@@ -82,7 +95,28 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       inject: (actions: BoundActions<typeof viewStore>): WorkspaceFilePanelInjected => ({
         listWorkspaceFiles,
-        openFiles: () => { ctx.layout.openFiles() },
+        openFiles: () => {
+          actions.setActiveView('files')
+          ctx.layout.openFiles()
+        },
+        openSourceControl: () => {
+          actions.setActiveView('source-control')
+          ctx.layout.openFiles()
+        },
+        sourceControl: {
+          status: async (path, signal) =>
+            await callScm(connection, 'status', { path }, signal) as WorkspaceFileTree,
+          stage: async (path, files, signal) =>
+            await callScm(connection, 'stage', { path, files }, signal) as ScmMutationResult,
+          unstage: async (path, files, signal) =>
+            await callScm(connection, 'unstage', { path, files }, signal) as ScmMutationResult,
+          stageAll: async (path, signal) =>
+            await callScm(connection, 'stageAll', { path }, signal) as ScmMutationResult,
+          unstageAll: async (path, signal) =>
+            await callScm(connection, 'unstageAll', { path }, signal) as ScmMutationResult,
+          commit: async (path, message, signal) =>
+            await callScm(connection, 'commit', { path, message }, signal) as ScmMutationResult,
+        },
         closePanel: () => {
           actions.clear()
           ctx.layout.closeFilePreview()

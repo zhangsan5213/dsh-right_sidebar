@@ -7,8 +7,14 @@
 /** Logical RPC channel the host half registers with `ctx.connection.rpc`. */
 export const WORKSPACE_FILES_CHANNEL = '/workspace-files'
 
+/** Logical RPC channel hosting the read/write Git source-control verbs. */
+export const SCM_CHANNEL = '/scm'
+
 /** Endpoints served on {@link WORKSPACE_FILES_CHANNEL}. */
 export type WorkspaceFilesEndpoint = 'tree' | 'read' | 'diff'
+
+/** Endpoints served on {@link SCM_CHANNEL}. */
+export type ScmEndpoint = 'status' | 'stage' | 'unstage' | 'stageAll' | 'unstageAll' | 'commit'
 
 /** One file row of a Git-aware workspace snapshot. */
 export interface WorkspaceFileEntry {
@@ -60,4 +66,20 @@ export interface WorkspaceFilesPayloads {
   tree: { path: string }
   read: { path: string; relativePath: string }
   diff: { path: string; relativePath: string }
+}
+
+/** One completed source-control mutation summary. */
+export interface ScmMutationResult {
+  /** Git command output when the command produced one; empty otherwise. */
+  summary: string
+}
+
+/** Payload of each source-control endpoint. */
+export interface ScmPayloads {
+  status: { path: string }
+  stage: { path: string; files: string[] }
+  unstage: { path: string; files: string[] }
+  stageAll: { path: string }
+  unstageAll: { path: string }
+  commit: { path: string; message: string }
 }

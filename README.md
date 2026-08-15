@@ -5,6 +5,7 @@ A dual-face [dsh](https://github.com/deepseek-ai/deepseek-harness) web plugin th
 - Host half mounts a dedicated Connection RPC channel (`/workspace-files`) using `ctx.connection.rpc.handle`
 - Browser half provides the five-column `root` frame (`sidebar | center | file preview | files | details`), `ctx.layout`, the theme presenter, and the file-tree/preview slots
 - File tree shows porcelain Git status badges, a changes-only filter, refresh, and per-file Content / Diff tabs
+- Source Control view: staged/unstaged groups, stage / unstage / stage-all / unstage-all, and commit
 - No `/api` method-table change
 
 ## Requirements
@@ -35,6 +36,12 @@ dsh web
 ```
 
 Pin a commit (`#<sha>`) for reproducible installs.
+
+## Source Control
+
+Open the right rail's Source Control icon (the branch glyph below Files). The panel groups the Git porcelain snapshot into Staged Changes and Changes. Stage individual files or all files, unstage them, and commit staged changes with the message box. Clicking a file opens it in the existing Diff preview.
+
+Mutations are loopback-only (`/scm` channel) and are limited to `git add`, `git reset`, and `git commit`. Discard, push, and pull are intentionally not exposed.
 
 ## What the bundle patch does
 

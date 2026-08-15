@@ -8,6 +8,8 @@
 import { type EngineStoreHandle } from '@deepseek-ai/dsh-client-runtime/client';
 /** Preview tab. */
 export type WorkspaceFileDetailMode = 'content' | 'diff';
+/** Right-panel activity view. */
+export type WorkspaceActivityView = 'files' | 'source-control';
 /** Selection shared by the tree and preview registrations. */
 type WorkspaceFilesViewState = {
     /** Repository-relative selected path; null closes the preview surface. */
@@ -16,11 +18,14 @@ type WorkspaceFilesViewState = {
     selectedRootPath: string | null;
     /** Last tab chosen for the selected file. */
     detailMode: WorkspaceFileDetailMode;
+    /** Active right-panel activity (tree or source control). */
+    activeView: WorkspaceActivityView;
 };
 /** Annotation twin of the actions literal below. */
 type WorkspaceFilesViewActions = {
     select: (draft: WorkspaceFilesViewState, path: string, rootPath: string, mode: WorkspaceFileDetailMode) => void;
     setDetailMode: (draft: WorkspaceFilesViewState, mode: WorkspaceFileDetailMode) => void;
+    setActiveView: (draft: WorkspaceFilesViewState, view: WorkspaceActivityView) => void;
     clear: (draft: WorkspaceFilesViewState) => void;
 };
 /**

@@ -18,6 +18,8 @@ import {
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { WorkspaceFileTree } from '../../contract.ts'
+import { gitStatusLabel, gitStatusTone } from './git-status.ts'
+import { SourceControlPanel } from './SourceControlPanel.tsx'
 import type { WorkspaceFilePanelProps } from './slots.ts'
 import css from './WorkspaceFileExplorer.module.css'
 
@@ -80,11 +82,15 @@ function buildTree(tree: WorkspaceFileTree): FileNode {
   return root
 }
 
-/** Render one status badge from a raw porcelain XY code. */
-function statusLabel(status: string | null): string {
-  if (status === null) return ''
-  return status.trim() === '' ? status : status.trim()
-}
+const STATUS_TONE_CLASS = {
+  unmerged: css.status_unmerged,
+  untracked: css.status_untracked,
+  deleted: css.status_deleted,
+  added: css.status_added,
+  renamed: css.status_renamed,
+  modified: css.status_modified,
+  other: css.status_other,
+} as const
 
 export function WorkspaceFilePanel({
   collapsed,
@@ -95,6 +101,8 @@ export function WorkspaceFilePanel({
   actions,
   listWorkspaceFiles,
   openFiles,
+  openSourceControl,
+  sourceControl,
   closePanel,
   openPreview,
   closePreview,
@@ -107,6 +115,7 @@ export function WorkspaceFilePanel({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const treeRequest = useRef<AbortController | null>(null)
   const selectedPath = useStore(s => s.selectedPath)
+  const activeView = useStore(s => s.activeView)
 
   const sessionCwd = useSessions(s => s.current === undefined ? undefined : s.byId[s.current]?.cwd)
   const workspaces = useWorkspaces(s => s.items)
@@ -153,10 +162,10 @@ export function WorkspaceFilePanel({
   }, [closePreview, rootPath])
 
   useEffect(() => {
-    if (collapsed || rootPath === undefined) return
+    if (collapsed || rootPath === undefined || activeView !== 'files') return
     void loadTree(rootPath)
     return () => { treeRequest.current?.abort() }
-  }, [collapsed, loadTree, rootPath])
+  }, [activeView, collapsed, loadTree, rootPath])
 
   useEffect(() => () => { treeRequest.current?.abort() }, [])
 
@@ -186,16 +195,6 @@ export function WorkspaceFilePanel({
     })
   }, [])
 
-  const statusClass = useCallback((status: string): string | undefined => {
-    const code = status.trim()
-    if (status.includes('U')) return css.status_unmerged
-    if (code.startsWith('??')) return css.status_untracked
-    if (status.includes('D')) return css.status_deleted
-    if (status.includes('A')) return css.status_added
-    if (status.includes('R') || status.includes('C')) return css.status_renamed
-    if (status.includes('M')) return css.status_modified
-    return css.status_other
-  }, [])
 
   const renderNode = useCallback((node: FileNode, depth: number): ReactNode => {
     const indent = { paddingLeft: `${10 + depth * 14}px` }
@@ -238,13 +237,18 @@ export function WorkspaceFilePanel({
         <span className={css.fileSpacer} />
         <span className={css.fileName} title={node.path}>{node.name}</span>
         {node.status !== null && (
-          <span className={clsx(css.status, statusClass(node.status))}>
-            {statusLabel(node.status)}
+          <span className={clsx(css.status, STATUS_TONE_CLASS[gitStatusTone(node.status)])}>
+            {gitStatusLabel(node.status)}
           </span>
         )}
       </button>
     )
-  }, [actions, expanded, openPreview, rootPath, selectedPath, statusClass, t, tree])
+  }, [actions, expanded, openPreview, rootPath, selectedPath, t, tree])
+
+  const scmActive = activeView === 'source-control'
+  const refreshTree = useCallback(() => {
+    if (rootPath !== undefined) void loadTree(rootPath)
+  }, [loadTree, rootPath])
 
   if (collapsed) {
     return (
@@ -252,7 +256,7 @@ export function WorkspaceFilePanel({
         <Tooltip label={t('files.toggle')} side="top" delayMs={500}>
           <button
             type="button"
-            className={css.railButton}
+            className={clsx(css.railButton, activeView === 'files' && css.railButtonActive)}
             aria-label={t('files.toggle')}
             aria-expanded={false}
             onClick={() => { openFiles() }}
@@ -260,32 +264,50 @@ export function WorkspaceFilePanel({
             <IconPanelLeftOutline16 className={css.railIcon} />
           </button>
         </Tooltip>
+        <div className={css.railSpacer} />
+        <Tooltip label={t('activity.sourceControl')} side="top" delayMs={500}>
+          <button
+            type="button"
+            className={clsx(css.railButton, activeView === 'source-control' && css.railButtonActive)}
+            aria-label={t('activity.sourceControl')}
+            aria-expanded={false}
+            onClick={() => { openSourceControl() }}
+          >
+            <IconBranchOutline16 className={css.railIcon} />
+          </button>
+        </Tooltip>
       </aside>
     )
   }
 
   return (
-    <aside className={css.panel} style={{ width }} aria-label={t('files.title')}>
+    <aside
+      className={css.panel}
+      style={{ width }}
+      aria-label={scmActive ? t('scm.title') : t('files.title')}
+    >
       <header className={css.header}>
         <div className={css.titleGroup}>
           <IconBranchOutline16 className={css.titleIcon} />
           <div className={css.titleText}>
-            <div className={css.title}>{rootName}</div>
+            <div className={css.title}>{scmActive ? t('scm.title') : rootName}</div>
             <div className={css.subtitle} title={rootPath}>{rootPath}</div>
           </div>
         </div>
         <div className={css.headerActions}>
-          <Tooltip label={t('files.refresh')} side="bottom" delayMs={500}>
-            <button
-              type="button"
-              className={css.iconButton}
-              aria-label={t('files.refresh')}
-              disabled={treeLoading || rootPath === undefined}
-              onClick={() => { if (rootPath !== undefined) void loadTree(rootPath) }}
-            >
-              <IconRefreshOutline16 className={treeLoading ? css.spinning : undefined} />
-            </button>
-          </Tooltip>
+          {!scmActive && (
+            <Tooltip label={t('files.refresh')} side="bottom" delayMs={500}>
+              <button
+                type="button"
+                className={css.iconButton}
+                aria-label={t('files.refresh')}
+                disabled={treeLoading || rootPath === undefined}
+                onClick={() => { if (rootPath !== undefined) void loadTree(rootPath) }}
+              >
+                <IconRefreshOutline16 className={treeLoading ? css.spinning : undefined} />
+              </button>
+            </Tooltip>
+          )}
           <Tooltip label={t('files.close')} side="bottom" delayMs={500}>
             <button
               type="button"
@@ -299,36 +321,76 @@ export function WorkspaceFilePanel({
         </div>
       </header>
 
-      <div className={css.toolbar}>
-        <label className={css.changesOnly}>
-          <input
-            type="checkbox"
-            checked={changesOnly}
-            onChange={(event) => { setChangesOnly(event.currentTarget.checked) }}
-          />
-          <span>{t('files.changesOnly')}</span>
-        </label>
-        <span className={css.changedCount}>{t('files.changed', { n: changedCount })}</span>
-      </div>
+      {scmActive
+        ? rootPath === undefined
+          ? <div className={css.treePane}><div className={css.empty}>{t('files.noWorkspace')}</div></div>
+          : (
+            <SourceControlPanel
+              rootPath={rootPath}
+              actions={actions}
+              sourceControl={sourceControl}
+              openPreview={openPreview}
+              refreshTree={refreshTree}
+              t={t}
+            />
+          )
+        : (
+          <>
+            <div className={css.toolbar}>
+              <label className={css.changesOnly}>
+                <input
+                  type="checkbox"
+                  checked={changesOnly}
+                  onChange={(event) => { setChangesOnly(event.currentTarget.checked) }}
+                />
+                <span>{t('files.changesOnly')}</span>
+              </label>
+              <span className={css.changedCount}>{t('files.changed', { n: changedCount })}</span>
+            </div>
 
-      <div className={css.treePane}>
-        {rootPath === undefined && <div className={css.empty}>{t('files.noWorkspace')}</div>}
-        {rootPath !== undefined && treeLoading && <div className={css.empty}>{t('files.loading')}</div>}
-        {rootPath !== undefined && !treeLoading && treeError !== null && (
-          <div className={css.error}>
-            <div>{treeError}</div>
-            <button type="button" onClick={() => { void loadTree(rootPath) }}>{t('files.retry')}</button>
-          </div>
+            <div className={css.treePane}>
+              {rootPath === undefined && <div className={css.empty}>{t('files.noWorkspace')}</div>}
+              {rootPath !== undefined && treeLoading && <div className={css.empty}>{t('files.loading')}</div>}
+              {rootPath !== undefined && !treeLoading && treeError !== null && (
+                <div className={css.error}>
+                  <div>{treeError}</div>
+                  <button type="button" onClick={() => { void loadTree(rootPath) }}>{t('files.retry')}</button>
+                </div>
+              )}
+              {rootPath !== undefined && !treeLoading && treeError === null && visibleRoot !== null && (
+                <div className={css.tree} role="tree">
+                  {visibleRoot.children.map(node => renderNode(node, 0))}
+                  {visibleRoot.children.length === 0 && <div className={css.empty}>{t('files.empty')}</div>}
+                </div>
+              )}
+              {tree !== null && tree.truncated && (
+                <div className={css.truncated}>{t('files.truncated', { n: tree.files.length })}</div>
+              )}
+            </div>
+          </>
         )}
-        {rootPath !== undefined && !treeLoading && treeError === null && visibleRoot !== null && (
-          <div className={css.tree} role="tree">
-            {visibleRoot.children.map(node => renderNode(node, 0))}
-            {visibleRoot.children.length === 0 && <div className={css.empty}>{t('files.empty')}</div>}
-          </div>
-        )}
-        {tree !== null && tree.truncated && (
-          <div className={css.truncated}>{t('files.truncated', { n: tree.files.length })}</div>
-        )}
+
+      <div className={css.activityBar} role="tablist" aria-label="Workspace activities">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'files'}
+          className={clsx(css.activityButton, activeView === 'files' && css.activityButtonActive)}
+          aria-label={t('files.toggle')}
+          onClick={() => { actions.setActiveView('files') }}
+        >
+          <IconPanelLeftOutline16 />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={scmActive}
+          className={clsx(css.activityButton, scmActive && css.activityButtonActive)}
+          aria-label={t('activity.sourceControl')}
+          onClick={() => { actions.setActiveView('source-control') }}
+        >
+          <IconBranchOutline16 />
+        </button>
       </div>
     </aside>
   )

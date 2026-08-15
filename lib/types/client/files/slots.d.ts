@@ -3,13 +3,32 @@
  * `workspace.files` (tree/rail) and `workspace.files.preview` (content/diff).
  */
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots';
-import type { WorkspaceFileContent, WorkspaceFileDiff, WorkspaceFileTree } from '../../contract.ts';
+import type { ScmMutationResult, WorkspaceFileContent, WorkspaceFileDiff, WorkspaceFileTree } from '../../contract.ts';
 import type { createWorkspaceFilesViewStore } from './stores.ts';
+/** Browser-injected source-control verbs backed by the Host `/scm` channel. */
+export interface WorkspaceSourceControl {
+    /** Fetch the raw Git status snapshot for one repository. */
+    status: (path: string, signal?: AbortSignal) => Promise<WorkspaceFileTree>;
+    /** Stage exactly the selected repository-relative files. */
+    stage: (path: string, files: string[], signal?: AbortSignal) => Promise<ScmMutationResult>;
+    /** Mixed-reset exactly the selected repository-relative files. */
+    unstage: (path: string, files: string[], signal?: AbortSignal) => Promise<ScmMutationResult>;
+    /** Stage every changed file in the repository. */
+    stageAll: (path: string, signal?: AbortSignal) => Promise<ScmMutationResult>;
+    /** Unstage the entire index. */
+    unstageAll: (path: string, signal?: AbortSignal) => Promise<ScmMutationResult>;
+    /** Commit the current index with the supplied message. */
+    commit: (path: string, message: string, signal?: AbortSignal) => Promise<ScmMutationResult>;
+}
 /** Browser-injected share for the file-tree column. */
 export interface WorkspaceFilePanelInjected {
     listWorkspaceFiles: (path: string, signal?: AbortSignal) => Promise<WorkspaceFileTree>;
-    /** Expand the collapsed rail into the full panel. */
+    /** Expand the collapsed rail and switch to the file-tree view. */
     openFiles: () => void;
+    /** Expand the collapsed rail and switch to the source-control view. */
+    openSourceControl: () => void;
+    /** Source-control verbs used by the Source Control view. */
+    sourceControl: WorkspaceSourceControl;
     /** Collapse the panel to its rail, closing the preview alongside it. */
     closePanel: () => void;
     /** Open the preview column for the just-selected file. */
