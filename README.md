@@ -9,7 +9,7 @@ A dual-face [dsh](https://github.com/deepseek-ai/deepseek-harness) web plugin th
 
 ## Requirements
 
-- dsh `0.1.0-rc.6`
+- dsh `0.1.0-rc.5` or later (tested on `0.1.0-rc.5` and `0.1.0-rc.6`)
 - A `web` profile
 
 ## Install from a GitHub Release tarball
