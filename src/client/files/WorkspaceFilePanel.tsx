@@ -346,6 +346,16 @@ export function WorkspaceFilePanel({
         >
           <IconBranchOutline16 />
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={terminalPanelOpen}
+          className={clsx(css.activityButton, terminalPanelOpen && css.activityButtonActive)}
+          aria-label={t('activity.terminal')}
+          onClick={() => { actions.setTerminalOpen(!terminalPanelOpen) }}
+        >
+          <IconCodeOutline16 />
+        </button>
       </div>
     </aside>
   )
