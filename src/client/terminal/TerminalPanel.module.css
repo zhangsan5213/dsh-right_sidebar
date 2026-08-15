@@ -2,13 +2,29 @@
    reserves the bottom layer; this panel owns height, tabs, and xterm chrome. */
 
 .panel {
+  position: relative;
   flex-direction: column;
-  height: 280px;
+  min-height: 140px;
   background: var(--dsw-alias-bg-base);
   border-top: 1px solid var(--dsw-alias-border-l2);
   box-shadow: 0 -12px 28px rgba(0, 0, 0, 0.18);
   color: var(--dsw-alias-label-primary);
   font-size: 12px;
+}
+
+.resizeHandle {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  z-index: 3;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.resizeHandle:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .header {

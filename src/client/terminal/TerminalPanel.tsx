@@ -16,6 +16,9 @@ import css from './TerminalPanel.module.css'
 const POLL_MS = 80
 const TERMINAL_ROWS = 24
 const TERMINAL_COLS = 80
+const TERMINAL_DEFAULT_HEIGHT = 280
+const TERMINAL_MIN_HEIGHT = 140
+const TERMINAL_MAX_FRAME_GAP = 120
 
 interface TerminalHandle {
   term: Terminal
@@ -36,7 +39,9 @@ export function TerminalPanel({
   const [activeId, setActiveId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [spawning, setSpawning] = useState(false)
+  const [height, setHeight] = useState(TERMINAL_DEFAULT_HEIGHT)
   const terminals = useRef(new Map<string, TerminalHandle>())
+  const resize = useRef({ startY: 0, startHeight: TERMINAL_DEFAULT_HEIGHT })
   const autoSpawned = useRef(false)
 
   const sessionCwd = useSessions(s => s.current === undefined ? undefined : s.byId[s.current]?.cwd)
@@ -71,6 +76,27 @@ export function TerminalPanel({
     fit.fit()
     terminals.current.set(id, { term, fit, offset: 0 })
   }, [terminal])
+
+  const clampHeight = useCallback((next: number) => {
+    const max = Math.max(TERMINAL_MIN_HEIGHT, window.innerHeight - TERMINAL_MAX_FRAME_GAP)
+    return Math.min(max, Math.max(TERMINAL_MIN_HEIGHT, Math.round(next)))
+  }, [])
+
+  const onResizePointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    resize.current = { startY: event.clientY, startHeight: height }
+  }, [height])
+
+  const onResizePointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+    setHeight(clampHeight(resize.current.startHeight + resize.current.startY - event.clientY))
+  }, [clampHeight])
+
+  const onResizePointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+    event.currentTarget.releasePointerCapture(event.pointerId)
+  }, [])
 
   const spawn = useCallback(async () => {
     if (rootPath === undefined || spawning) return
@@ -164,7 +190,14 @@ export function TerminalPanel({
   }, [terminal])
 
   return (
-    <section className={css.panel} style={{ display: open ? 'flex' : 'none' }} data-terminal-open={open || undefined}>
+    <section className={css.panel} style={{ display: open ? 'flex' : 'none', height: `${height}px` }} data-terminal-open={open || undefined}>
+      <div
+        className={css.resizeHandle}
+        onPointerDown={onResizePointerDown}
+        onPointerMove={onResizePointerMove}
+        onPointerUp={onResizePointerUp}
+        onDoubleClick={() => { setHeight(TERMINAL_DEFAULT_HEIGHT) }}
+      />
       <header className={css.header}>
         <div className={css.tabs}>
           {sessions.map((info, index) => (
