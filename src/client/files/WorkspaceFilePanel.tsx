@@ -264,7 +264,6 @@ export function WorkspaceFilePanel({
             <IconPanelLeftOutline16 className={css.railIcon} />
           </button>
         </Tooltip>
-        <div className={css.railSpacer} />
         <Tooltip label={t('activity.sourceControl')} side="top" delayMs={500}>
           <button
             type="button"
@@ -276,6 +275,7 @@ export function WorkspaceFilePanel({
             <IconBranchOutline16 className={css.railIcon} />
           </button>
         </Tooltip>
+        <div className={css.railSpacer} />
       </aside>
     )
   }
