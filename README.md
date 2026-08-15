@@ -18,10 +18,12 @@ Download the `.tgz` from the latest release, then:
 
 ```bash
 dsh plugin --profile web add ./zhangsan5213-dsh-right_sidebar-0.1.0.tgz
-dsh --profile web web
+dsh web
 ```
 
 `dsh plugin` detects the package's `dsh.bundle` declaration and activates its patch layer automatically; do not hand-edit the profile patch.
+
+> pnpm may print peer-dependency warnings during `dsh plugin add`. This is expected: those peers are supplied by the installed dsh bundles and resolve at boot from the dsh installation, not from the profile's `node_modules`.
 
 ## Install directly from git
 
@@ -29,7 +31,7 @@ The repository commits the built `lib/` artifacts, so no `prepare` script or `al
 
 ```bash
 dsh plugin --profile web add github:zhangsan5213/dsh-right_sidebar#main
-dsh --profile web web
+dsh web
 ```
 
 Pin a commit (`#<sha>`) for reproducible installs.
