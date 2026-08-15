@@ -53,6 +53,10 @@ pnpm run build
 pnpm pack --pack-destination dist
 ```
 
+## Discoverability
+
+- Add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your plugin repository for discoverability.
+
 ## Compatibility note
 
 Because this bundle replaces the layout owner, upstream changes to `ui-layout` are not picked up automatically. If the five-column slots are merged upstream, this package can be simplified to a thin file-tree bundle that no longer disables `ui-layout`.
