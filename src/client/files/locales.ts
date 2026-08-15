@@ -33,6 +33,15 @@ export const zh = {
   'scm.noChanges': '暂无变更',
   'scm.loading': '正在加载源代码管理…',
   'scm.commitSuccess': '提交成功',
+  'activity.terminal': '终端',
+  'terminal.title': '终端',
+  'terminal.new': '新建终端',
+  'terminal.close': '关闭终端会话',
+  'terminal.hide': '隐藏终端',
+  'terminal.kill': '终止终端',
+  'terminal.empty': '暂无终端',
+  'terminal.spawning': '正在启动终端…',
+  'terminal.placeholder': '终端未选择工作区',
 } as const
 
 /** The workspace-files namespace key union. */
@@ -69,4 +78,13 @@ export const en = {
   'scm.noChanges': 'No changes',
   'scm.loading': 'Loading source control…',
   'scm.commitSuccess': 'Commit succeeded',
+  'activity.terminal': 'Terminal',
+  'terminal.title': 'Terminal',
+  'terminal.new': 'New terminal',
+  'terminal.close': 'Close terminal session',
+  'terminal.hide': 'Hide terminal',
+  'terminal.kill': 'Kill terminal',
+  'terminal.empty': 'No terminals',
+  'terminal.spawning': 'Starting terminal…',
+  'terminal.placeholder': 'No workspace selected for terminal',
 } satisfies Record<WorkspaceFilesKey, string>

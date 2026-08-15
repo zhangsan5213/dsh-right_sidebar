@@ -20,12 +20,15 @@ type WorkspaceFilesViewState = {
     detailMode: WorkspaceFileDetailMode;
     /** Active right-panel activity (tree or source control). */
     activeView: WorkspaceActivityView;
+    /** Whether the bottom terminal dock is visible. */
+    terminalPanelOpen: boolean;
 };
 /** Annotation twin of the actions literal below. */
 type WorkspaceFilesViewActions = {
     select: (draft: WorkspaceFilesViewState, path: string, rootPath: string, mode: WorkspaceFileDetailMode) => void;
     setDetailMode: (draft: WorkspaceFilesViewState, mode: WorkspaceFileDetailMode) => void;
     setActiveView: (draft: WorkspaceFilesViewState, view: WorkspaceActivityView) => void;
+    setTerminalOpen: (draft: WorkspaceFilesViewState, open: boolean) => void;
     clear: (draft: WorkspaceFilesViewState) => void;
 };
 /**

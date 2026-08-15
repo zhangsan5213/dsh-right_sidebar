@@ -22,7 +22,7 @@ import css from './AppFrame.module.css'
 export type AppFrameProps =
   & PropsRuntime<'root'>
   & PropsRenderSlots<
-    'sidebar' | 'conversation' | 'workspace.files' | 'workspace.files.preview' | 'details' | 'shell.overlay'
+    'sidebar' | 'conversation' | 'workspace.files' | 'workspace.files.preview' | 'workspace.panel' | 'details' | 'shell.overlay'
   >
   & PropsStore<ReturnType<typeof createLayoutStore>>
 
@@ -275,6 +275,9 @@ export function AppFrame({
         })}</FilesColumn>
         <DetailsColumn>{renderSlot('details', {})}</DetailsColumn>
       </>
+      <div className={css.panelDock} data-shell-panel>
+        {renderSlot('workspace.panel', {})}
+      </div>
       <div className={css.overlayLayer} data-shell-overlay>
         {renderSlot('shell.overlay', {})}
       </div>

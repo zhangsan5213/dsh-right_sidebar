@@ -8,7 +8,8 @@ import type {} from '../layout/index.ts'
 // Type-only: pulls the runtime standard-kit merge (useSessions/useWorkspaces).
 import type {} from '@deepseek-ai/dsh-client-runtime/client'
 import type {
-  ScmMutationResult, WorkspaceFileContent, WorkspaceFileDiff, WorkspaceFileTree,
+  ScmMutationResult, TerminalReadResult, TerminalSessionInfo, TerminalSignal,
+  WorkspaceFileContent, WorkspaceFileDiff, WorkspaceFileTree,
 } from '../../contract.ts'
 import type { createWorkspaceFilesViewStore } from './stores.ts'
 
@@ -45,6 +46,21 @@ export interface WorkspaceFilePanelInjected {
   closePreview: () => void
 }
 
+/** Browser-injected terminal verbs backed by the Host `/terminal` channel. */
+export interface WorkspaceTerminal {
+  list: (signal?: AbortSignal) => Promise<TerminalSessionInfo[]>
+  spawn: (cwd: string, rows: number, cols: number, signal?: AbortSignal) => Promise<TerminalSessionInfo>
+  read: (id: string, offset: number, signal?: AbortSignal) => Promise<TerminalReadResult>
+  write: (id: string, data: string, signal?: AbortSignal) => Promise<void>
+  signal: (id: string, terminalSignal: TerminalSignal, signal?: AbortSignal) => Promise<void>
+  close: (id: string, signal?: AbortSignal) => Promise<void>
+}
+
+/** Browser-injected share for the bottom terminal dock. */
+export interface WorkspaceTerminalPanelInjected {
+  terminal: WorkspaceTerminal
+}
+
 /** Browser-injected share for the preview column. */
 export interface WorkspaceFilePreviewInjected {
   readWorkspaceFile: (path: string, relativePath: string, signal?: AbortSignal) => Promise<WorkspaceFileContent>
@@ -65,4 +81,11 @@ export type WorkspaceFilePreviewProps =
   PropsRuntime<'workspace.files.preview'>
   & PropsStore<ReturnType<typeof createWorkspaceFilesViewStore>>
   & WorkspaceFilePreviewInjected
+  & PropsLocale<'workspace-files'>
+
+/** Full bottom-terminal props. */
+export type WorkspaceTerminalPanelProps =
+  PropsRuntime<'workspace.panel'>
+  & PropsStore<ReturnType<typeof createWorkspaceFilesViewStore>>
+  & WorkspaceTerminalPanelInjected
   & PropsLocale<'workspace-files'>

@@ -1,6 +1,6 @@
 {
   "name": "@zhangsan5213/dsh-right_sidebar",
-  "description": "Dual-face dsh web plugin: five-column AppFrame plus a right-side Git workspace file tree with Content/Diff preview",
+  "description": "Dual-face dsh web plugin: five-column AppFrame, right-side Git workspace tree, Source Control, and a bottom multi-terminal dock",
   "version": "0.1.0",
   "publishConfig": {
     "access": "public"
@@ -57,6 +57,8 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
     "clsx": "^2.0.0"
   },
   "peerDependencies": {
@@ -69,7 +71,8 @@
     "@deepseek-ai/dsh-client-ui-theme": "^0.1.0-rc.5",
     "@deepseek-ai/dsh-host-apiproxy": "^0.1.0-rc.5",
     "@deepseek-ai/dsh-invariants": "^0.1.0-rc.5",
-    "react": "^18.2.0"
+    "react": "^18.2.0",
+    "@deepseek-ai/dsh-subprocess": "^0.1.0-rc.5"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
@@ -87,6 +90,7 @@
     "lightningcss": "^1.32.0",
     "react": "^18.2.0",
     "tsdown": "^0.22.2",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "@deepseek-ai/dsh-subprocess": "^0.1.0-rc.6"
   }
 }

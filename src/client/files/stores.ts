@@ -23,6 +23,8 @@ type WorkspaceFilesViewState = {
   detailMode: WorkspaceFileDetailMode
   /** Active right-panel activity (tree or source control). */
   activeView: WorkspaceActivityView
+  /** Whether the bottom terminal dock is visible. */
+  terminalPanelOpen: boolean
 }
 
 /** Annotation twin of the actions literal below. */
@@ -30,6 +32,7 @@ type WorkspaceFilesViewActions = {
   select: (draft: WorkspaceFilesViewState, path: string, rootPath: string, mode: WorkspaceFileDetailMode) => void
   setDetailMode: (draft: WorkspaceFilesViewState, mode: WorkspaceFileDetailMode) => void
   setActiveView: (draft: WorkspaceFilesViewState, view: WorkspaceActivityView) => void
+  setTerminalOpen: (draft: WorkspaceFilesViewState, open: boolean) => void
   clear: (draft: WorkspaceFilesViewState) => void
 }
 
@@ -44,6 +47,7 @@ export function createWorkspaceFilesViewStore(): EngineStoreHandle<WorkspaceFile
       selectedRootPath: null,
       detailMode: 'content',
       activeView: 'files',
+      terminalPanelOpen: false,
     }),
     actions: {
       select: (d, path, rootPath, mode) => {
@@ -53,6 +57,7 @@ export function createWorkspaceFilesViewStore(): EngineStoreHandle<WorkspaceFile
       },
       setDetailMode: (d, mode) => { d.detailMode = mode },
       setActiveView: (d, view) => { d.activeView = view },
+      setTerminalOpen: (d, open) => { d.terminalPanelOpen = open },
       clear: (d) => {
         d.selectedPath = null
         d.selectedRootPath = null

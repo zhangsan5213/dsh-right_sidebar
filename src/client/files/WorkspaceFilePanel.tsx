@@ -10,6 +10,7 @@ import clsx from 'clsx'
 import {
   IconBranchOutline16,
   IconChevronRightOutline14,
+  IconCodeOutline16,
   IconCloseOutline16,
   IconFolderClose16,
   IconFolderOpen16,
@@ -116,6 +117,7 @@ export function WorkspaceFilePanel({
   const treeRequest = useRef<AbortController | null>(null)
   const selectedPath = useStore(s => s.selectedPath)
   const activeView = useStore(s => s.activeView)
+  const terminalPanelOpen = useStore(s => s.terminalPanelOpen)
 
   const sessionCwd = useSessions(s => s.current === undefined ? undefined : s.byId[s.current]?.cwd)
   const workspaces = useWorkspaces(s => s.items)
@@ -276,6 +278,17 @@ export function WorkspaceFilePanel({
           </button>
         </Tooltip>
         <div className={css.railSpacer} />
+        <Tooltip label={t('activity.terminal')} side="top" delayMs={500}>
+          <button
+            type="button"
+            className={clsx(css.railButton, terminalPanelOpen && css.railButtonActive)}
+            aria-label={t('activity.terminal')}
+            aria-expanded={terminalPanelOpen}
+            onClick={() => { actions.setTerminalOpen(!terminalPanelOpen) }}
+          >
+            <IconCodeOutline16 className={css.railIcon} />
+          </button>
+        </Tooltip>
       </aside>
     )
   }

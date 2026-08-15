@@ -3,7 +3,7 @@
  * `workspace.files` (tree/rail) and `workspace.files.preview` (content/diff).
  */
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots';
-import type { ScmMutationResult, WorkspaceFileContent, WorkspaceFileDiff, WorkspaceFileTree } from '../../contract.ts';
+import type { ScmMutationResult, TerminalReadResult, TerminalSessionInfo, TerminalSignal, WorkspaceFileContent, WorkspaceFileDiff, WorkspaceFileTree } from '../../contract.ts';
 import type { createWorkspaceFilesViewStore } from './stores.ts';
 /** Browser-injected source-control verbs backed by the Host `/scm` channel. */
 export interface WorkspaceSourceControl {
@@ -36,6 +36,19 @@ export interface WorkspaceFilePanelInjected {
     /** Clear the selection and close the preview (workspace switch). */
     closePreview: () => void;
 }
+/** Browser-injected terminal verbs backed by the Host `/terminal` channel. */
+export interface WorkspaceTerminal {
+    list: (signal?: AbortSignal) => Promise<TerminalSessionInfo[]>;
+    spawn: (cwd: string, rows: number, cols: number, signal?: AbortSignal) => Promise<TerminalSessionInfo>;
+    read: (id: string, offset: number, signal?: AbortSignal) => Promise<TerminalReadResult>;
+    write: (id: string, data: string, signal?: AbortSignal) => Promise<void>;
+    signal: (id: string, terminalSignal: TerminalSignal, signal?: AbortSignal) => Promise<void>;
+    close: (id: string, signal?: AbortSignal) => Promise<void>;
+}
+/** Browser-injected share for the bottom terminal dock. */
+export interface WorkspaceTerminalPanelInjected {
+    terminal: WorkspaceTerminal;
+}
 /** Browser-injected share for the preview column. */
 export interface WorkspaceFilePreviewInjected {
     readWorkspaceFile: (path: string, relativePath: string, signal?: AbortSignal) => Promise<WorkspaceFileContent>;
@@ -47,4 +60,6 @@ export interface WorkspaceFilePreviewInjected {
 export type WorkspaceFilePanelProps = PropsRuntime<'workspace.files'> & PropsStore<ReturnType<typeof createWorkspaceFilesViewStore>> & WorkspaceFilePanelInjected & PropsLocale<'workspace-files'>;
 /** Full preview-column props. */
 export type WorkspaceFilePreviewProps = PropsRuntime<'workspace.files.preview'> & PropsStore<ReturnType<typeof createWorkspaceFilesViewStore>> & WorkspaceFilePreviewInjected & PropsLocale<'workspace-files'>;
+/** Full bottom-terminal props. */
+export type WorkspaceTerminalPanelProps = PropsRuntime<'workspace.panel'> & PropsStore<ReturnType<typeof createWorkspaceFilesViewStore>> & WorkspaceTerminalPanelInjected & PropsLocale<'workspace-files'>;
 //# sourceMappingURL=slots.d.ts.map

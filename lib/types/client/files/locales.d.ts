@@ -32,6 +32,15 @@ export declare const zh: {
     readonly 'scm.noChanges': "暂无变更";
     readonly 'scm.loading': "正在加载源代码管理…";
     readonly 'scm.commitSuccess': "提交成功";
+    readonly 'activity.terminal': "终端";
+    readonly 'terminal.title': "终端";
+    readonly 'terminal.new': "新建终端";
+    readonly 'terminal.close': "关闭终端会话";
+    readonly 'terminal.hide': "隐藏终端";
+    readonly 'terminal.kill': "终止终端";
+    readonly 'terminal.empty': "暂无终端";
+    readonly 'terminal.spawning': "正在启动终端…";
+    readonly 'terminal.placeholder': "终端未选择工作区";
 };
 /** The workspace-files namespace key union. */
 export type WorkspaceFilesKey = keyof typeof zh;
@@ -66,5 +75,14 @@ export declare const en: {
     'scm.noChanges': string;
     'scm.loading': string;
     'scm.commitSuccess': string;
+    'activity.terminal': string;
+    'terminal.title': string;
+    'terminal.new': string;
+    'terminal.close': string;
+    'terminal.hide': string;
+    'terminal.kill': string;
+    'terminal.empty': string;
+    'terminal.spawning': string;
+    'terminal.placeholder': string;
 };
 //# sourceMappingURL=locales.d.ts.map
