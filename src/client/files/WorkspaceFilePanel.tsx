@@ -19,69 +19,11 @@ import {
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { WorkspaceFileTree } from '../../contract.ts'
+import { buildWorkspaceFileTree, type WorkspaceFileNode } from './file-tree.ts'
 import { gitStatusLabel, gitStatusTone } from './git-status.ts'
 import { SourceControlPanel } from './SourceControlPanel.tsx'
 import type { WorkspaceFilePanelProps } from './slots.ts'
 import css from './WorkspaceFileExplorer.module.css'
-
-/** Local display tree; directories are synthesized from repository-relative paths. */
-interface FileNode {
-  name: string
-  path: string
-  kind: 'dir' | 'file'
-  status: string | null
-  originalPath?: string
-  dirty: boolean
-  children: FileNode[]
-}
-
-/** Build the local tree once per Host snapshot; directories inherit a dirty mark. */
-function buildTree(tree: WorkspaceFileTree): FileNode {
-  const root: FileNode = { name: '', path: '', kind: 'dir', status: null, dirty: false, children: [] }
-  const dirs = new Map<string, FileNode>()
-  for (const entry of tree.files) {
-    const parts = entry.path.split('/').filter(Boolean)
-    if (parts.length === 0) continue
-    let current = root
-    let prefix = ''
-    for (let index = 0; index < parts.length - 1; index++) {
-      const name = parts[index] ?? ''
-      prefix = prefix === '' ? name : `${prefix}/${name}`
-      let dir = dirs.get(prefix)
-      if (dir === undefined) {
-        dir = { name, path: prefix, kind: 'dir', status: null, dirty: false, children: [] }
-        dirs.set(prefix, dir)
-        current.children.push(dir)
-      }
-      current = dir
-    }
-    current.children.push({
-      name: parts.at(-1) ?? '',
-      path: entry.path,
-      kind: 'file',
-      status: entry.status,
-      ...(entry.originalPath === undefined ? {} : { originalPath: entry.originalPath }),
-      dirty: entry.status !== null,
-      children: [],
-    })
-  }
-  const markDirty = (node: FileNode): boolean => {
-    if (node.kind === 'file') return node.dirty
-    const childDirty = node.children.some(markDirty)
-    node.dirty = childDirty
-    return childDirty
-  }
-  markDirty(root)
-  const sortNode = (node: FileNode): void => {
-    node.children.sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1
-      return a.name.localeCompare(b.name)
-    })
-    for (const child of node.children) sortNode(child)
-  }
-  sortNode(root)
-  return root
-}
 
 const STATUS_TONE_CLASS = {
   unmerged: css.status_unmerged,
@@ -171,7 +113,7 @@ export function WorkspaceFilePanel({
 
   useEffect(() => () => { treeRequest.current?.abort() }, [])
 
-  const root = useMemo(() => tree === null ? null : buildTree(tree), [tree])
+  const root = useMemo(() => tree === null ? null : buildWorkspaceFileTree(tree.files), [tree])
   const changedCount = useMemo(
     () => tree?.files.reduce((sum, entry) => sum + (entry.status === null ? 0 : 1), 0) ?? 0,
     [tree],
@@ -179,9 +121,9 @@ export function WorkspaceFilePanel({
 
   const visibleRoot = useMemo(() => {
     if (root === null || !changesOnly) return root
-    const filter = (node: FileNode): FileNode | null => {
+    const filter = (node: WorkspaceFileNode): WorkspaceFileNode | null => {
       if (node.kind === 'file') return node.dirty ? node : null
-      const children = node.children.map(filter).filter((child): child is FileNode => child !== null)
+      const children = node.children.map(filter).filter((child): child is WorkspaceFileNode => child !== null)
       if (children.length === 0 && node.path !== '') return null
       return { ...node, children }
     }
@@ -198,7 +140,7 @@ export function WorkspaceFilePanel({
   }, [])
 
 
-  const renderNode = useCallback((node: FileNode, depth: number): ReactNode => {
+  const renderNode = useCallback((node: WorkspaceFileNode, depth: number): ReactNode => {
     const indent = { paddingLeft: `${10 + depth * 14}px` }
     if (node.kind === 'dir') {
       const isOpen = expanded.has(node.path)
