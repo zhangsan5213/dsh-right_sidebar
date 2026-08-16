@@ -26,6 +26,14 @@ interface TerminalHandle {
   offset: number
 }
 
+/** Fit the viewport vertically but keep the PTY's columns so watch-like
+ *  full-screen text does not wrap against a mismatched width. */
+function fitTerminal(handle: TerminalHandle): void {
+  handle.fit.fit()
+  const dims = handle.fit.proposeDimensions()
+  if (dims !== undefined) handle.term.resize(TERMINAL_COLS, dims.rows)
+}
+
 export function TerminalPanel({
   useStore,
   useSessions,
@@ -40,6 +48,7 @@ export function TerminalPanel({
   const [error, setError] = useState<string | null>(null)
   const [spawning, setSpawning] = useState(false)
   const [height, setHeight] = useState(TERMINAL_DEFAULT_HEIGHT)
+  const [resizing, setResizing] = useState(false)
   const terminals = useRef(new Map<string, TerminalHandle>())
   const resize = useRef({ startY: 0, startHeight: TERMINAL_DEFAULT_HEIGHT })
   const autoSpawned = useRef(false)
@@ -67,13 +76,34 @@ export function TerminalPanel({
       fontSize: 12,
       lineHeight: 1.2,
       fontFamily: 'var(--ds-font-family-code, monospace)',
-      theme: { background: '#101418' },
+      theme: {
+        background: '#101418',
+        foreground: '#d4d4d4',
+        cursor: '#d4d4d4',
+        cursorAccent: '#101418',
+        black: '#000000',
+        red: '#cd3131',
+        green: '#0dbc79',
+        yellow: '#e5e510',
+        blue: '#2472c8',
+        magenta: '#bc3fbc',
+        cyan: '#11a8cd',
+        white: '#e5e5e5',
+        brightBlack: '#666666',
+        brightRed: '#f14c4c',
+        brightGreen: '#23d18b',
+        brightYellow: '#f5f543',
+        brightBlue: '#3b8eea',
+        brightMagenta: '#d670d6',
+        brightCyan: '#29b8db',
+        brightWhite: '#ffffff',
+      },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.onData(data => { void terminal.write(id, data) })
     term.open(element)
-    fit.fit()
+    fitTerminal({ term, fit, offset: 0 })
     terminals.current.set(id, { term, fit, offset: 0 })
   }, [terminal])
 
@@ -86,6 +116,7 @@ export function TerminalPanel({
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     resize.current = { startY: event.clientY, startHeight: height }
+    setResizing(true)
   }, [height])
 
   const onResizePointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -96,6 +127,7 @@ export function TerminalPanel({
   const onResizePointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
     event.currentTarget.releasePointerCapture(event.pointerId)
+    setResizing(false)
   }, [])
 
   const spawn = useCallback(async () => {
@@ -124,13 +156,16 @@ export function TerminalPanel({
   // height changes (the drag handle updates `height`, which must feed xterm's
   // viewport so no white gap remains under the terminal).
   useEffect(() => {
-    if (!open) return
+    // Keep the terminal stable while dragging; only re-fit once the pointer
+    // releases so xterm does not jump row-by-row under the cursor.
+    if (!open || resizing) return
     const raf = requestAnimationFrame(() => {
       const id = activeId ?? sessions[0]?.id
-      if (id !== undefined) terminals.current.get(id)?.fit.fit()
+      const handle = id === undefined ? undefined : terminals.current.get(id)
+      if (handle !== undefined) fitTerminal(handle)
     })
     return () => { cancelAnimationFrame(raf) }
-  }, [activeId, height, open, sessions])
+  }, [activeId, height, open, resizing, sessions])
 
   // Poll only the active terminal while the dock is visible.
   useEffect(() => {
@@ -175,12 +210,13 @@ export function TerminalPanel({
     const remaining = sessions.filter(info => info.id !== id)
     setSessions(remaining)
     if (activeId === id) setActiveId(remaining[0]?.id ?? null)
+    if (remaining.length === 0) actions.setTerminalOpen(false)
     try {
       await terminal.close(id)
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : String(reason))
     }
-  }, [activeId, sessions, terminal])
+  }, [actions, activeId, sessions, terminal])
 
   // Host-side teardown on unload; xterm instances are disposed here as well.
   useEffect(() => () => {

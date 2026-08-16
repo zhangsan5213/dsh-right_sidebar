@@ -1,7 +1,7 @@
 {
   "name": "@zhangsan5213/dsh-right_sidebar",
   "description": "Dual-face dsh web plugin: five-column AppFrame, right-side Git workspace tree, Source Control, and a bottom multi-terminal dock",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publishConfig": {
     "access": "public"
   },
